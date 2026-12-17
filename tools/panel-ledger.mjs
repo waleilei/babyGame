@@ -309,7 +309,39 @@ function main(argv) {
     console.log('restored');
     return;
   }
-  throw new Error('用法：panel-ledger.mjs skeleton <chNN> | hash <key> | disk <key> | backup <key> | restore <key> <sha>');
+  if (command === 'upsert') {
+    // upsert <key> <decision> <reason> <attempt> <status> <batch>
+    const [key, decision, reason, attempt, status, batch] = args;
+    if (!key || !decision || !reason || !attempt || !status || !batch) {
+      throw new Error('用法：panel-ledger.mjs upsert <key> <decision> <reason> <attempt> <status> <batch>');
+    }
+    const { presets, entries } = loadPromptDir(root);
+    const entry = entries.find((item) => item.key === key);
+    if (!entry) throw new Error(`找不到提示词 ${key}`);
+    // 章号取自提示词文件（ch05.md → ch05）。不能用游戏序号推：001 与 008 都在 ch05。
+    const chapter = String(entry.file || '').replace(/\.md$/, '');
+    if (!/^ch\d{2}$/.test(chapter)) throw new Error(`条目 ${key} 的 file 字段异常：${entry.file}`);
+    const { rows } = readLedger(root, chapter);
+    const prev = rows.find((r) => r.key === key);
+    const nextRows = rows.filter((r) => r.key !== key);
+    nextRows.push({
+      key,
+      promptHash: hashText(composePrompt(entry, presets)),
+      decision,
+      reason,
+      oldSha: prev?.oldSha || prev?.newSha || backupPanel(root, key).oldSha,
+      newSha: hashFile(panelPath(root, key)),
+      batch,
+      attempt: String(attempt),
+      status,
+      ts: new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00'),
+    });
+    nextRows.sort((a, b) => a.key.localeCompare(b.key));
+    writeLedger(root, chapter, nextRows);
+    console.log(`${key}\t${decision}\t${reason}\t${batch}\t${status}`);
+    return;
+  }
+  throw new Error('用法：panel-ledger.mjs skeleton <chNN> | hash <key> | disk <key> | backup <key> | restore <key> <sha> | upsert <key> <decision> <reason> <attempt> <status> <batch>');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('panel-ledger.mjs')) {

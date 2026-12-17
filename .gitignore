@@ -5,3 +5,9 @@
 .scratch/panel-prompt-alignment/b01/
 .scratch/panel-prompt-alignment/b02/
 .scratch/panel-prompt-alignment/ch06-b01/
+.scratch/panel-prompt-alignment/gen/
+.scratch/panel-anchoring-rollout/ch*-r1/
+.scratch/panel-anchoring-rollout/ch*-reaudit/
+
+# 桌面环境回收站
+.Trash-0/

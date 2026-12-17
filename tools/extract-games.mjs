@@ -1,5 +1,4 @@
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -1044,7 +1043,9 @@ export function writeDataset(dataset, { outDir, sourceDir }) {
       const source = join(sourceDir, relativePath);
       const target = join(outDir, relativePath);
       mkdirSync(dirname(target), { recursive: true });
-      copyFileSync(source, target);
+      // 读+写代替 copyFileSync：沙箱会拦 node 的 copyfile 系统调用（进程直接崩，非抛错），
+      // 与 tools/panel-ledger.mjs 的 copyByWrite 同因。
+      writeFileSync(target, readFileSync(source));
       copied += 1;
     }
   }
