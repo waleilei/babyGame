@@ -389,3 +389,15 @@ index.html  581fc9f66f1ab98193bdcf803341eb42619bdc0aa5baa380a0c6bab6a7b78f6d
 
 首屏 `img` 为 0 是**预期行为**，不是故障：`docs/release.md` §3.4 明确「首屏不请求插画」。进入章节后 `ch05.json` 引用的 40 张图（10 游戏 × 4）全部 200。
 
+
+## 12. 第二次部署（2026-12-17，重画后的 520 张新图）
+
+- 触发：全书 520 格重画完成，`assets/art/panel_web/**` 更新（531 个文件改动）。`data/`、`src/`、`styles/` 无代码改动，`index.html` 未变。
+- 构建：`npm run verify` 全过（data 8 源 → 28 文档 / 130 游戏 / 520 插画；check 0 错；test 95/95）。
+- 发布包：`83,960,561` B（84 MB），587 个文件；sha256 `7902280ed25d9302b64e9681f6bd7635cccecba81694e5e60aa0d14887c8cfbd`，md5 `cc4040a4fe2a16195716fc9dd7e35110`。
+  **只打 `assets/art/panel_web`**：`assets/reference` 是 96 MB 重画参考图，代码无引用，不能上线。
+- 传包：还是 8088 反代 + 本地 9003 接收服务的路子，但加 `X-Token` 校验（随机 24 位），且只保留 `location /__up` 一条。60 块 × 1.4 MB，上传 3 分 53 秒，60/60 零重试；拼接后 sha256/md5 与本地逐字节一致。
+- 部署：`bash /root/deploy.sh` → 备份旧版 `site-backup/babyGame-20261217-174202.tar.gz`（69 MB）→ 解包 → chown + chmod 644/755 → 重写 nginx（自动去掉 `__up`）→ reload。
+- **踩坑**：`deploy.sh` 自检段脚本里的探测地址还是 `http://127.0.0.1`（80 端口），8088 上直接 `Connection refused`。已改为 `http://127.0.0.1:8088`，本地与服务器两边同步（md5 `3a3be6137396c27be3d0ec3e98e09ba3`）。
+- 验收：线上 587 个文件全部 200 且体积与本地一致；抽样图片 md5、`toc.json` sha256 一致；缓存头五档正常；headless Chrome 28 行目录、0 个 4xx/5xx。
+- 残留：`/www/wwwroot/babyGame.old`（70 MB）与 `site-backup/*.tar.gz`（69 MB）占空间，磁盘 84%（7.9 GB 余量）。回滚可用它们；不着急删。

@@ -9,5 +9,8 @@
 .scratch/panel-anchoring-rollout/ch*-r1/
 .scratch/panel-anchoring-rollout/ch*-reaudit/
 
+# 审核用临时裁剪/检查图（.scratch 根目录）
+.scratch/*.png
+
 # 桌面环境回收站
 .Trash-0/
