@@ -12,5 +12,17 @@
 # 审核用临时裁剪/检查图（.scratch 根目录）
 .scratch/*.png
 
+# 过程资产：重画备份 / 批次图不入库（md 台账与 issue 文本仍跟踪）
+.scratch/**/*.jpg
+.scratch/**/*.jpeg
+.scratch/**/*.png
+.scratch/**/*.webp
+
+# 基准图库只保留说明与目录占位；人物基准图 PNG 归书稿仓
+assets/reference/**/*.png
+
+# 智能体工作区缓存
+.workbuddy/
+
 # 桌面环境回收站
 .Trash-0/

@@ -2,7 +2,7 @@
 
 > 本文是 `docs/release.md` §3.3「其他静态托管」的 Lighthouse 落地版本，记录**实际执行过的**命令、参数与验证结果。
 > 通用发布门禁、验收清单与回滚原则见 `docs/release.md`，本文不重复。
-> 最后验证时间：2026-10-21。
+> 最后验证时间：2026-10-21。2026-12-17 改为 git 部署（见 §13）；2026-12-18 缓存策略过渡为 `max-age=300`（本文已同步，线上待执行）。
 
 **线上地址：http://170.106.159.211:8088/**（端口 8088，不占用 80）
 
@@ -95,7 +95,8 @@ server {
 	}
 
 	location /assets/art/panel_web/ {
-		add_header Cache-Control "public, max-age=31536000, immutable" always;
+		# 过渡策略：重画按游戏编号同名覆盖，长缓存会让老访客看不到新图；版本目录 / 内容 hash 方案完成后再恢复长缓存
+		add_header Cache-Control "public, max-age=300" always;
 		access_log off;
 	}
 
@@ -119,7 +120,7 @@ server {
 }
 ```
 
-缓存策略与 `docs/release.md` §3.4 一致。`index.html` 与 `/` 走 `no-cache`，保证发版后立即生效；插画 `immutable` 一年，靠文件名（游戏编号）区分版本。
+缓存策略与 `docs/release.md` §3.4 一致。`index.html` 与 `/` 走 `no-cache`，保证发版后立即生效；插画目前为过渡 `max-age=300`（重画按游戏编号同名覆盖，长缓存与内容替换冲突；版本目录或内容 hash 方案完成后再恢复长缓存）。
 
 生效：
 
@@ -128,6 +129,8 @@ nginx -t && systemctl reload nginx
 ```
 
 ## 5. 发布包与传输
+
+> 历史通道：2026-12-17 起改用 git 部署，见 §13；本节保留供无 git 时参考。
 
 ### 5.1 打包
 
@@ -212,6 +215,8 @@ with open("/root/babyGame.tar.gz", "wb") as w:
 
 ## 6. 部署执行
 
+> 历史通道：2026-12-17 起改用 git 部署，见 §13；本节保留供无 git 时参考。
+
 ```bash
 bash /root/deploy.sh
 ```
@@ -255,7 +260,7 @@ curl -sI http://170.106.159.211:8088/data/toc.json | grep -i cache-control
 curl -sI http://170.106.159.211:8088/assets/art/panel_web/001-1.jpg | grep -i cache-control
 ```
 
-期望缓存头依次为 `no-cache`、`public, max-age=300`、`public, max-age=31536000, immutable`。
+期望缓存头依次为 `no-cache`、`public, max-age=300`、`public, max-age=300`（插画 2026-12-18 起过渡为 `max-age=300`，见 §4）。
 
 浏览器侧再用 `npm run smoke -- --perf` 对线上地址跑一遍首屏与切页指标（本地实测见 `docs/release.md` §4）。
 
@@ -295,11 +300,11 @@ chown -R www-data:www-data /www/wwwroot/babyGame
 1. 本地 `npm run data && npm run check && npm test`。
 2. 只上传变更的 `data/*.json`（文本，体积小，走 §5.2 通道几分钟完成）。
 3. `data/` 是 `max-age=300`，5 分钟内自然生效；要立即生效就加版本查询参数或让浏览器强刷。
-4. 插画文件名含游戏编号且 `immutable` 一年，**图片内容变更必须换新文件名**（或换版本目录），否则老访客看不到新图。
+4. 插画按游戏编号同名覆盖重画，目前与数据同用 `max-age=300` 过渡，图片内容变更后最多 5 分钟生效；版本目录 / 内容 hash 方案待做，完成后再恢复长缓存。
 
 ## 10. 已知限制
 
-- 该实例磁盘已用 75%（剩 13 GB），发布包 68 MB 没问题，但不要再往上堆大文件。
+- 该实例磁盘已用约 84%（余约 7.9 GB，2026-12-17 部署记录），发布包约 84 MB，不要再往上堆大文件。
 - 家庭宽带出口 IP 变动后，白名单规则需同步更新，否则访问会超时。
 - 站点绑定 `server_name _` 且为 `default_server`，这台机器上 8088 端口只能有这一个站点。80 端口已完全释放，如有其他业务要用 80，另建 `server` 块即可，与本站点互不影响。
 
@@ -370,7 +375,7 @@ index.html  581fc9f66f1ab98193bdcf803341eb42619bdc0aa5baa380a0c6bab6a7b78f6d
 |---|---|
 | `/index.html` | `no-cache` |
 | `/data/toc.json` | `public, max-age=300` |
-| `/assets/art/panel_web/001-1.jpg` | `public, max-age=31536000, immutable` |
+| `/assets/art/panel_web/001-1.jpg` | `public, max-age=300`（2026-10-21 实测时为一年长缓存，2026-12-18 起改为过渡值） |
 | `/src/app.js` | `public, max-age=300` |
 | `/styles/tokens.css` | `public, max-age=300` |
 
@@ -400,4 +405,20 @@ index.html  581fc9f66f1ab98193bdcf803341eb42619bdc0aa5baa380a0c6bab6a7b78f6d
 - 部署：`bash /root/deploy.sh` → 备份旧版 `site-backup/babyGame-20261217-174202.tar.gz`（69 MB）→ 解包 → chown + chmod 644/755 → 重写 nginx（自动去掉 `__up`）→ reload。
 - **踩坑**：`deploy.sh` 自检段脚本里的探测地址还是 `http://127.0.0.1`（80 端口），8088 上直接 `Connection refused`。已改为 `http://127.0.0.1:8088`，本地与服务器两边同步（md5 `3a3be6137396c27be3d0ec3e98e09ba3`）。
 - 验收：线上 587 个文件全部 200 且体积与本地一致；抽样图片 md5、`toc.json` sha256 一致；缓存头五档正常；headless Chrome 28 行目录、0 个 4xx/5xx。
-- 残留：`/www/wwwroot/babyGame.old`（70 MB）与 `site-backup/*.tar.gz`（69 MB）占空间，磁盘 84%（7.9 GB 余量）。回滚可用它们；不着急删。
+- 残留：`/www/wwwroot/babyGame.old`（70 MB）与 `site-backup/*.tar.gz`（69 MB）占空间，磁盘约 84%（7.9 GB 余量）。回滚可用它们；不着急删。
+
+## 13. git 部署（2026-12-17 起）
+
+2026-12-17 起，部署改为「GitHub 仓库更新 + 服务器侧脚本」，不再手工打包上传。
+
+服务器侧脚本 `/root/deploy-from-git.sh` 的流程：
+
+1. `git fetch --depth 1 origin main && git reset --hard FETCH_HEAD`
+2. `npm run check` 门禁
+3. tar 备份到 `/root/site-backup`
+4. rsync 发布五项：`index.html`、`styles/`、`src/`、`data/`、`assets/art/panel_web/`
+5. `chown www-data`，权限设为 644 / 755
+6. `nginx reload`
+7. 自检 8088 端口
+
+注意：该脚本目前只在服务器侧，尚未入库；本文记录其行为用于运维交接，变更以服务器实际脚本为准。备份位置与回滚方式同 §8。

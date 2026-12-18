@@ -46,6 +46,52 @@
   font-variant-numeric: tabular-nums;
 }
 
+.age-entry {
+  display: grid;
+  gap: 8px;
+  margin-top: clamp(16px, 3vw, 24px);
+}
+
+.age-entry__label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.age-entry__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.age-chip {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.age-chip:hover {
+  border-color: var(--wood);
+  background: var(--white);
+}
+
+.age-chip:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+
 .search {
   margin: clamp(24px, 4vw, 34px) 0 24px;
 }
@@ -430,7 +476,7 @@
 
 .toolbar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   max-width: var(--max-chapter);
   margin: 0 auto;
@@ -461,6 +507,10 @@
 .toolbar__button:disabled {
   cursor: not-allowed;
   opacity: 0.46;
+}
+
+.toolbar__button--copy .toolbar__dir {
+  color: var(--green);
 }
 
 .toolbar__dir {
@@ -825,6 +875,33 @@
 
 .game-detail__back:hover {
   border-color: var(--wood);
+}
+
+.game-detail__copy {
+  display: inline-flex;
+  min-height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--green);
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 0.18s ease;
+}
+
+.game-detail__copy:hover {
+  border-color: var(--wood);
+}
+
+.game-detail__copy:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
 }
 
 .game-detail__body {
@@ -1659,5 +1736,108 @@
 
   .image-lightbox__panel {
     border-radius: 18px;
+  }
+}
+
+/* ---------- 打印 ---------- */
+
+@media print {
+  .skip-link,
+  .chapter-bar,
+  .toolbar,
+  .chapter-footer,
+  .footer-nav,
+  .section-nav,
+  .section-nav--mobile,
+  .section-nav--desktop,
+  .prose-nav-host,
+  .search,
+  .age-entry,
+  #toast,
+  .game-detail__back,
+  .game-detail__pager,
+  .game-detail__copy,
+  .prose-head__reset,
+  .search__clear,
+  .image-lightbox {
+    display: none !important;
+  }
+
+  body,
+  .game-detail {
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  .game-detail {
+    min-height: 0;
+  }
+
+  .game-detail__bar {
+    position: static;
+    border-bottom: 1px solid var(--line);
+    background: var(--white);
+  }
+
+  .game-detail__body {
+    max-width: none;
+    padding: 0 0 12mm;
+  }
+
+  .game-detail__hero {
+    margin: 0 0 12px;
+  }
+
+  .card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .detail-card,
+  .prose__table tr,
+  .prose__checklist li,
+  .panel,
+  .game-detail__hero,
+  .card__art {
+    break-inside: avoid;
+  }
+
+  .prose-table {
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .prose-table,
+  .prose-aside {
+    break-inside: auto;
+  }
+
+  .prose__table {
+    width: 100%;
+  }
+
+  /* th:first-child 与交互态选择器同优先级，必须写等权选择器才能覆盖 sticky。 */
+  .prose__table th:first-child,
+  .prose__table td:first-child,
+  .prose-aside {
+    position: static;
+  }
+
+  .media--zoom {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    cursor: auto;
+  }
+
+  .media--zoom::after {
+    display: none;
+  }
+
+  .checklist__box {
+    display: inline-block;
+    accent-color: var(--green);
   }
 }

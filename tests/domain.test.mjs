@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { buildHash, normalizeGameId, parseHash } from '../src/core/router.js';
 import { resolveRoute } from '../src/domain/route.js';
-import { groupDocs, searchCatalog, selectNeighbors } from '../src/domain/catalog.js';
+import {
+  groupDocs,
+  searchCatalog,
+  selectAgeEntries,
+  selectNeighbors,
+} from '../src/domain/catalog.js';
 import {
   collectChecklistItems,
   decodeChecklistState,
@@ -27,6 +35,9 @@ import {
   zoomButtonLabel,
 } from '../src/domain/format.js';
 import { selectDocView, selectTocView } from '../src/state/selectors.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REAL_TOC = JSON.parse(readFileSync(join(ROOT, 'data/toc.json'), 'utf8'));
 
 const docRecord = (id, no, kind, title, shortTitle, meta, partId, count = 0) => ({
   id,
@@ -269,6 +280,66 @@ test('搜索：文档标题与游戏名同池，类型标签区分游戏 / 章�
   assert.equal(chapter[0].docId, 'ch01');
   assert.equal(searchHitTypeLabel(chapter[0]), '章节');
   assert.equal(searchHitMeta(chapter[0]), '第1章');
+});
+
+test('月龄入口：游戏章按 docs 顺序取 8 个月龄段，计数来自 gameIndex', () => {
+  const ageGames = DOCS
+    .filter((doc) => doc.kind === 'games' && /^\d+-\d+月$/.test(doc.meta))
+    .flatMap((doc) => Array.from({ length: doc.count }, (_, index) => ({
+      id: `${doc.id}-${index + 1}`,
+      docId: doc.id,
+      chapterNo: doc.no,
+      age: doc.meta,
+      ability: '大运动',
+      name: `游戏${index + 1}`,
+    })));
+  const entries = selectAgeEntries({ ...TOC, gameIndex: ageGames });
+
+  assert.equal(entries.length, 8);
+  assert.deepEqual(entries[0], { docId: 'ch05', age: '0-3月', no: 5, count: 10 });
+  assert.deepEqual(entries.at(-1), { docId: 'ch12', age: '31-36月', no: 12, count: 12 });
+  assert.equal(entries.reduce((sum, entry) => sum + entry.count, 0), 100);
+  assert.deepEqual(selectAgeEntries({ docs: [], gameIndex: [] }), []);
+  assert.deepEqual(selectAgeEntries(null), []);
+});
+
+test('搜索：游戏按能力与月龄命中，meta 按命中维度输出', () => {
+  const abilityHits = searchCatalog(REAL_TOC, '精细动作');
+  assert.equal(abilityHits.length, 20);
+  assert.ok(abilityHits.every((hit) => hit.kind === 'game' && hit.matched === 'ability'));
+  assert.ok(abilityHits.every((hit) => searchHitMeta(hit).includes('能力：')));
+
+  const ageHits = searchCatalog(REAL_TOC, '7-9月');
+  assert.equal(ageHits.length, 12);
+  assert.ok(ageHits.every((hit) => hit.kind === 'game' && hit.matched === 'age'));
+  assert.ok(ageHits.every((hit) => searchHitMeta(hit).startsWith('月龄：')));
+  // 第 7 章标题是「7-9个月｜…」，不含「7-9月」子串，因此月龄查询不额外命中文档。
+  assert.equal(ageHits.some((hit) => hit.kind === 'doc'), false);
+  assert.deepEqual(
+    searchCatalog(REAL_TOC, '7-9个月').map((hit) => [hit.kind, hit.docId]),
+    [['doc', 'ch07']],
+  );
+});
+
+test('搜索：同一游戏名与能力同时命中只出一条，同 rank 优先 name', () => {
+  const mixedToc = {
+    ...TOC,
+    gameIndex: [
+      {
+        id: '201',
+        name: '精细动作',
+        docId: 'ch05',
+        chapterNo: 5,
+        age: '0-3月',
+        ability: '精细动作',
+      },
+    ],
+  };
+  const hits = searchCatalog(mixedToc, '精细动作');
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].gameId, '201');
+  assert.equal(hits[0].matched, 'name');
+  assert.equal(searchHitMeta(hits[0]), '0-3月 · 精细动作');
 });
 
 test('搜索排序：完全匹配优先，同一文档内游戏在文档之前', () => {

@@ -1,4 +1,6 @@
 import { el } from '../core/dom.js';
+import { buildHash } from '../core/router.js';
+import { selectAgeEntries } from '../domain/catalog.js';
 import { createErrorBlock, createSkeleton } from '../ui/states.js';
 import { createSearchBox } from '../ui/search-box.js';
 import { createSearchResults } from '../ui/search-results.js';
@@ -23,10 +25,26 @@ export function createTocPage({ onSearch, onClearSearch, onRetry }) {
   const search = createSearchBox({ onInput: onSearch, onClear: clearSearch });
   const resultsHost = el('div', { class: 'toc-page__results' });
   const tocHost = el('div', { class: 'toc-page__toc' });
-  const root = el('div', { class: 'toc-page' }, [hero, search.el, resultsHost, tocHost]);
+  const ageEntry = el('nav', { class: 'age-entry', 'aria-label': '按月龄找游戏', hidden: true });
+  const root = el('div', { class: 'toc-page' }, [hero, ageEntry, search.el, resultsHost, tocHost]);
 
   let tocRendered = false;
+  let ageRendered = false;
   let lastStatus = 'idle';
+
+  function renderAgeEntry(toc) {
+    const entries = selectAgeEntries(toc);
+    if (entries.length === 0) return ageEntry.replaceChildren();
+    ageEntry.replaceChildren(
+      el('p', { class: 'age-entry__label', text: '按月龄找游戏' }),
+      el('div', { class: 'age-entry__list' }, entries.map((entry) => el('a', {
+        class: 'age-chip',
+        href: buildHash({ name: 'doc', docId: entry.docId }),
+        'aria-label': `${entry.age}，${entry.count} 个游戏`,
+        text: entry.age,
+      }))),
+    );
+  }
 
   function update(view) {
     if (view.status === 'ready') {
@@ -34,6 +52,11 @@ export function createTocPage({ onSearch, onClearSearch, onRetry }) {
       title.textContent = view.toc.book.title;
       subtitle.textContent = view.toc.book.subtitle;
       count.textContent = `${view.total} 个游戏 · ${view.chapterCount} 章 · ${view.docCount} 个文档`;
+      if (!ageRendered) {
+        renderAgeEntry(view.toc);
+        ageRendered = true;
+      }
+      ageEntry.hidden = view.query.trim().length > 0;
       search.el.hidden = false;
       search.setDisabled(false);
       search.update({ resultCount: view.resultCount });
@@ -52,12 +75,15 @@ export function createTocPage({ onSearch, onClearSearch, onRetry }) {
     }
 
     hero.hidden = false;
+    ageEntry.hidden = true;
     search.el.hidden = false;
     search.setDisabled(true);
     resultsHost.replaceChildren();
     tocHost.hidden = false;
 
     if (view.status === 'error') {
+      ageRendered = false;
+      ageEntry.replaceChildren();
       search.el.hidden = true;
       tocRendered = false;
       hero.hidden = true;

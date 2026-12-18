@@ -1,4 +1,6 @@
+import { copyText } from '../core/clipboard.js';
 import { clear, el } from '../core/dom.js';
+import { showToast } from '../core/toast.js';
 import { artAlt, zoomButtonLabel } from '../domain/format.js';
 
 function media(src, alt, { class: className, lazy = false, zoomLabel, fallback = '插图暂缺' }) {
@@ -53,6 +55,12 @@ export function createGameDetail({ onBack, onSwitchGame, onZoomImage }) {
   ]);
 
   const eyebrow = el('p', { class: 'game-detail__eyebrow', text: '游戏详情' });
+  const copyButton = el('button', {
+    type: 'button',
+    class: 'game-detail__copy',
+    'aria-label': '复制本游戏链接',
+    onclick: async () => showToast((await copyText(window.location.href)) ? '链接已复制' : '复制失败，请手动复制地址栏链接'),
+  }, ['复制链接']);
   const title = el('h1', { class: 'game-detail__title', tabindex: '-1' });
   const location = el('p', { class: 'game-detail__location' });
   const meta = el('p', { class: 'game-detail__meta' });
@@ -123,6 +131,7 @@ export function createGameDetail({ onBack, onSwitchGame, onZoomImage }) {
     el('header', { class: 'game-detail__bar' }, [
       backButton,
       el('div', { class: 'game-detail__heading' }, [eyebrow, title, location, meta]),
+      copyButton,
     ]),
     body,
     el('footer', { class: 'game-detail__pager' }, [prevButton, nextButton]),

@@ -15,7 +15,7 @@ export function createSearchResults({ query, results, onClear }) {
     root.append(el('div', { class: 'search-empty' }, [
       el('div', {}, [
         el('p', { class: 'search-empty__title', text: searchEmptyTitle(trimmed) }),
-        el('p', { class: 'search-empty__text', text: '试试游戏名或章节标题里的其他字，或清除搜索浏览全书。' }),
+        el('p', { class: 'search-empty__text', text: '试试游戏名、能力、月龄或章节标题里的其他字，或清除搜索浏览全书。' }),
       ]),
       el('button', { type: 'button', class: 'button button--ghost', onclick: onClear }, ['清除搜索']),
     ]));

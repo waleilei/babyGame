@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BUDGET, kb } from '../tools/budgets.mjs';
+import { BUDGET, gzipBytes, kb } from '../tools/budgets.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -34,6 +34,11 @@ test('数据体积满足预算：目录与单文档', () => {
 test('运行期 JS 未压缩总量满足预算', () => {
   const total = runtimeFiles.reduce((sum, file) => sum + statSync(file).size, 0);
   assert.ok(total < BUDGET.runtimeJs, `运行期 JS ${kb(total)} > ${kb(BUDGET.runtimeJs)}`);
+});
+
+test('运行期 JS gzip 总量满足预算', () => {
+  const gzipped = gzipBytes(runtimeFiles);
+  assert.ok(gzipped < BUDGET.runtimeJsGzip, `运行期 JS gzip ${kb(gzipped)} > ${kb(BUDGET.runtimeJsGzip)}`);
 });
 
 test('所有资源与模块使用相对路径，支持子目录部署', () => {

@@ -12,6 +12,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # 只读 hooksPath 接线，让标准测试的本地断言与真实钩子行为一致；不需要 install
+      - name: 接入本地钩子
+        run: git config core.hooksPath .githooks
       # 无 npm 依赖，不需要 install
       - name: 数据与体积校验
         run: npm run check

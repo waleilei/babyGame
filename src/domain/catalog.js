@@ -17,6 +17,15 @@ export function groupDocs(toc) {
   }));
 }
 
+/** 月龄入口：docs 中 meta 为「N-M月」的游戏章，游戏数按 gameIndex 统计。 */
+export function selectAgeEntries(toc) {
+  const counts = new Map();
+  for (const game of toc?.gameIndex ?? []) counts.set(game.docId, (counts.get(game.docId) ?? 0) + 1);
+  return (toc?.docs ?? [])
+    .filter((doc) => doc?.kind === 'games' && /^\d+-\d+月$/.test(doc.meta ?? ''))
+    .map((doc) => ({ docId: doc.id, age: doc.meta, no: doc.no, count: counts.get(doc.id) ?? 0 }));
+}
+
 export function selectNeighbors(toc, docId) {
   const docs = toc?.docs ?? [];
   const index = docs.findIndex((doc) => doc.id === docId);
@@ -28,8 +37,9 @@ export function selectNeighbors(toc, docId) {
 }
 
 /**
- * 搜索 130 个游戏名与 28 个文档标题/短标题。
- * 排序：完全匹配 → 前缀匹配 → 包含匹配；同分按全书顺序；同一文档内游戏在文档之前。
+ * 搜索 130 个游戏（名称 / 能力 / 月龄）与 28 个文档标题/短标题。
+ * 排序：完全匹配 → 前缀 → 包含；同分按全书顺序；同文档内游戏在文档前。
+ * 游戏只出一条：最低 rank，同 rank 优先 name > ability > age；`matched` 记录维度。
  */
 export function searchCatalog(toc, query) {
   const needle = String(query ?? '').trim().toLowerCase();
@@ -40,7 +50,8 @@ export function searchCatalog(toc, query) {
   const hits = [];
 
   for (const doc of docs) {
-    const ranks = [matchRank(doc.title, needle), matchRank(doc.shortTitle, needle)].filter((rank) => rank >= 0);
+    const ranks = [matchRank(doc.title, needle), matchRank(doc.shortTitle, needle)]
+      .filter((rank) => rank >= 0);
     if (ranks.length === 0) continue;
     hits.push({
       kind: 'doc',
@@ -49,6 +60,7 @@ export function searchCatalog(toc, query) {
       docKind: doc.kind,
       meta: doc.meta,
       title: doc.title,
+      matched: 'title',
       rank: Math.min(...ranks),
       order: orderOf.get(doc.id) ?? docs.length,
       tie: 1,
@@ -56,8 +68,13 @@ export function searchCatalog(toc, query) {
   }
 
   for (const game of toc?.gameIndex ?? []) {
-    const rank = matchRank(game.name, needle);
-    if (rank < 0) continue;
+    const candidates = [
+      ['name', matchRank(game.name, needle)],
+      ['ability', matchRank(game.ability, needle)],
+      ['age', matchRank(game.age, needle)],
+    ].filter(([, rank]) => rank >= 0);
+    if (candidates.length === 0) continue;
+    const [matched, rank] = candidates.reduce((best, item) => (item[1] < best[1] ? item : best));
     hits.push({
       kind: 'game',
       docId: game.docId,
@@ -66,6 +83,7 @@ export function searchCatalog(toc, query) {
       title: game.name,
       age: game.age,
       ability: game.ability,
+      matched,
       rank,
       order: orderOf.get(game.docId) ?? docs.length,
       tie: 0,

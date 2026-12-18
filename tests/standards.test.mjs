@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,13 +81,43 @@ test('运行期 scrollTo 必须显式 behavior: instant', () => {
 // 提交门禁的权威文件在 .githooks/，但 git 只认 core.hooksPath。克隆后若没执行
 // git config core.hooksPath .githooks，git 会静默用不到任何钩子（或旧拷贝），
 // 文档声称的本地门禁就不存在了。这里把「接没接上」变成一票可判的事实。
-test('pre-commit 钩子已通过 core.hooksPath 接到 .githooks', () => {
-  let hooksPath = '';
-  try {
-    hooksPath = execFileSync('git', ['config', 'core.hooksPath'], { cwd: ROOT, encoding: 'utf8' }).trim();
-  } catch {
-    // git config 未设置时以非零退出，hooksPath 保持空串。
-  }
+// CI 每次 checkout 都是全新仓库，git config 不会跨运行保留；工作流会先执行
+// git config core.hooksPath .githooks 再跑测试，因此 hooksPath 断言只在本地强制。
+const IS_CI = Boolean(process.env.CI);
 
-  assert.equal(hooksPath, '.githooks', '克隆后执行：git config core.hooksPath .githooks');
+test(
+  'pre-commit 钩子已通过 core.hooksPath 接到 .githooks',
+  { skip: IS_CI && 'CI 每次 checkout 重建仓库，由 .github/workflows/verify.yml 先接入 hooksPath' },
+  () => {
+    let hooksPath = '';
+    try {
+      hooksPath = execFileSync('git', ['config', 'core.hooksPath'], { cwd: ROOT, encoding: 'utf8' }).trim();
+    } catch {
+      // git config 未设置时以非零退出，hooksPath 保持空串。
+    }
+
+    assert.equal(hooksPath, '.githooks', '克隆后执行：git config core.hooksPath .githooks');
+  },
+);
+
+// 打印样式必须真的隐藏导航类交互控件；只断言存在 @media print 块与关键选择器，
+// 具体视觉留给人工打印预览。
+test('打印样式隐藏交互控件与详情导航', () => {
+  const css = readFileSync(join(ROOT, 'styles', 'app.css'), 'utf8');
+  const start = css.indexOf('@media print');
+  assert.ok(start >= 0, 'styles/app.css 缺少 @media print 块');
+  const block = css.slice(start);
+  assert.match(block, /\.chapter-bar\b/, '打印样式需隐藏 .chapter-bar');
+  assert.match(block, /\.chapter-footer\b/, '打印样式需隐藏 .chapter-footer');
+  assert.match(block, /\.game-detail__pager\b/, '打印样式需隐藏 .game-detail__pager');
+  assert.match(block, /display:\s*none/, '打印样式需包含 display: none 规则');
+});
+
+// 任何环境（含 CI）都成立的事实：权威钩子文件在仓库里且可执行。
+// 否则即使 hooksPath 接对了，git 也会静默跳过不可执行的钩子。
+test('pre-commit 钩子文件存在且可执行', () => {
+  const hook = join(ROOT, '.githooks', 'pre-commit');
+  assert.ok(existsSync(hook), '缺少 .githooks/pre-commit');
+  const { mode } = statSync(hook);
+  assert.ok((mode & 0o111) !== 0, '.githooks/pre-commit 必须可执行（chmod +x）');
 });

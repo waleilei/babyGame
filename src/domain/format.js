@@ -69,7 +69,11 @@ export function searchHitTypeLabel(hit) {
 }
 
 export function searchHitMeta(hit) {
-  if (hit?.kind === 'game') return `${hit.age} · ${hit.ability}`;
+  if (hit?.kind === 'game') {
+    if (hit.matched === 'ability') return `${hit.age} · 能力：${hit.ability}`;
+    if (hit.matched === 'age') return `月龄：${hit.age} · ${hit.ability}`;
+    return `${hit.age} · ${hit.ability}`;
+  }
   const family = docFamily(hit);
   return family === 'front' ? '前置' : family === 'appendix' ? '附录' : `第${hit?.docNo}章`;
 }

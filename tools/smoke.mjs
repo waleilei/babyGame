@@ -238,6 +238,28 @@ async function runChecks(cdp, app) {
   check('文字章纯文字徽标', await cdp.evaluate("[...document.querySelectorAll('.toc-row__badge')].filter((badge) => !badge.classList.contains('toc-row__badge--art'))[0]?.textContent"), '纯文字');
   check('徽标进入行可访问名称', await cdp.evaluate("[...document.querySelectorAll('.toc-row')].some((row) => row.getAttribute('aria-label').includes('图文'))"), true);
 
+  check('月龄入口数量', await cdp.evaluate("document.querySelectorAll('.age-chip').length"), 8);
+  check('月龄入口首项', await cdp.evaluate("document.querySelector('.age-chip').textContent"), '0-3月');
+  check('月龄入口末项', await cdp.evaluate("[...document.querySelectorAll('.age-chip')].at(-1).textContent"), '31-36月');
+  check('月龄入口首项可访问名称', await cdp.evaluate("document.querySelector('.age-chip').getAttribute('aria-label')"), '0-3月，10 个游戏');
+  check('月龄入口 7-9月链接', await cdp.evaluate("[...document.querySelectorAll('.age-chip')].find((chip) => chip.textContent === '7-9月').getAttribute('href')"), '#/ch/7');
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 360,
+    height: 640,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await sleep(100);
+  check('月龄入口 360 首屏可见', await cdp.evaluate("document.querySelector('.age-chip').getBoundingClientRect().top < window.innerHeight"), true);
+  check('月龄入口 360 无横向滚动', await cdp.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await cdp.evaluate("[...document.querySelectorAll('.age-chip')].find((chip) => chip.textContent === '7-9月').click()");
+  await cdp.waitFor("location.hash === '#/ch/7' && document.querySelector('.chapter__title')?.textContent.startsWith('第7章')", '月龄入口进入第 7 章');
+  check('月龄入口章节地址', await cdp.evaluate('location.hash'), '#/ch/7');
+  check('月龄入口章节标题', await cdp.evaluate("document.querySelector('.chapter__title').textContent.startsWith('第7章')"), true);
+  await cdp.evaluate("location.hash = '#/'");
+  await cdp.waitFor("document.querySelectorAll('.toc-row').length === 28", '月龄入口返回目录');
+
   await setSearch(cdp, '里程碑');
   check('搜索类型标签', await cdp.evaluate("document.querySelector('.search-hit__tag').textContent"), '附录');
   check('搜索命中标题', await cdp.evaluate("document.querySelector('.search-hit__name').textContent"), '附录A 0-36个月发育里程碑与警示信号');
@@ -245,14 +267,26 @@ async function runChecks(cdp, app) {
   check('搜索计数', await cdp.evaluate("document.querySelector('.search__count').textContent"), '找到 1 条结果');
 
   await setSearch(cdp, '躲猫猫');
+  check('游戏搜索计数', await cdp.evaluate("document.querySelector('.search__count').textContent"), '找到 2 条结果');
   check('游戏搜索直达链接', await cdp.evaluate("document.querySelector('.search-hit').getAttribute('href')"), '#/ch/6/game/15');
   check('游戏搜索补充信息', await cdp.evaluate("document.querySelector('.search-hit__meta').textContent"), '4-6月 · 社会情绪');
+
+  await setSearch(cdp, '精细动作');
+  check('能力搜索计数', await cdp.evaluate("document.querySelector('.search__count').textContent"), '找到 20 条结果');
+  check('能力搜索元信息', await cdp.evaluate("document.querySelector('.search-hit__meta').textContent.includes('能力：')"), true);
+  check('搜索时隐藏月龄入口', await cdp.evaluate("document.querySelector('.age-entry').hidden"), true);
+
+  await setSearch(cdp, '7-9月');
+  check('月龄搜索计数', await cdp.evaluate("document.querySelector('.search__count').textContent"), '找到 12 条结果');
+  check('月龄搜索元信息', await cdp.evaluate("document.querySelector('.search-hit__meta').textContent.startsWith('月龄：')"), true);
+  check('月龄搜索仅游戏命中', await cdp.evaluate("[...document.querySelectorAll('.search-hit__tag')].every((tag) => tag.textContent === '游戏')"), true);
 
   await setSearch(cdp, '不存在的内容');
   check('空结果提示', await cdp.evaluate("document.querySelector('.search-empty__title').textContent"), '没有找到“不存在的内容”');
   await cdp.evaluate("document.querySelector('.search__clear').click()");
   check('清除搜索后输入为空', await cdp.evaluate("document.querySelector('#catalog-search').value"), '');
   check('清除搜索后目录恢复', await cdp.evaluate("!document.querySelector('.toc-page__toc').hidden"), true);
+  check('清除搜索后月龄入口恢复', await cdp.evaluate("!document.querySelector('.age-entry').hidden"), true);
 
   await cdp.evaluate("location.hash = '#/appendix/b'");
   await cdp.waitFor("document.querySelectorAll('.prose__checklist input[type=checkbox]').length === 37", '附录 B 37 项清单');
@@ -286,6 +320,36 @@ async function runChecks(cdp, app) {
   check('切页后焦点在标题', await cdp.evaluate('document.activeElement.className'), 'chapter__title');
   check('游戏卡片数', await cdp.evaluate("document.querySelectorAll('.card').length"), 10);
 
+  await cdp.evaluate("Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.__copied = text; } }, configurable: true })");
+  await cdp.evaluate("document.querySelector('.toolbar__button--copy').click()");
+  await cdp.waitFor("typeof window.__copied === 'string' && window.__copied === location.href", '工具栏复制链接');
+  check('工具栏复制当前页链接', await cdp.evaluate('window.__copied === location.href'), true);
+  check('工具栏复制 toast', await cdp.evaluate("document.querySelector('#toast').textContent"), '链接已复制');
+
+  // 降级路径：HTTP 非安全上下文没有 navigator.clipboard，必须走 textarea + execCommand，
+  // 且 execCommand 返回 false / 抛错时不能谎报成功。
+  await cdp.evaluate(`(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    window.__exec = [];
+    document.execCommand = (command) => {
+      window.__exec.push([command, document.activeElement?.value ?? null]);
+      return true;
+    };
+    document.querySelector('#toast').textContent = '';
+  })()`);
+  await cdp.evaluate("document.querySelector('.toolbar__button--copy').click()");
+  await cdp.waitFor("document.querySelector('#toast').textContent.length > 0", '工具栏降级复制 toast');
+  check('工具栏无 clipboard 时降级到 execCommand', await cdp.evaluate("window.__exec.map((item) => item[0])"), ['copy']);
+  check('降级复制的文本是当前页链接', await cdp.evaluate("window.__exec[0][1] === location.href"), true);
+  check('工具栏降级复制 toast', await cdp.evaluate("document.querySelector('#toast').textContent"), '链接已复制');
+  check('降级后不留 textarea', await cdp.evaluate("document.querySelectorAll('textarea').length"), 0);
+
+  await cdp.evaluate("document.execCommand = () => false; document.querySelector('#toast').textContent = ''");
+  await cdp.evaluate("document.querySelector('.toolbar__button--copy').click()");
+  await cdp.waitFor("document.querySelector('#toast').textContent.length > 0", '工具栏复制失败 toast');
+  check('execCommand 返回 false 时报复制失败', await cdp.evaluate("document.querySelector('#toast').textContent"), '复制失败，请手动复制地址栏链接');
+  check('失败后不留 textarea', await cdp.evaluate("document.querySelectorAll('textarea').length"), 0);
+
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 360,
     height: 800,
@@ -299,6 +363,16 @@ async function runChecks(cdp, app) {
   check('表格第一列 sticky', await cdp.evaluate("getComputedStyle(document.querySelector('.prose__table td:first-child')).position"), 'sticky');
   check('表格区域可聚焦', await cdp.evaluate("document.querySelectorAll('.prose-table')[0].getAttribute('tabindex')"), '0');
   check('表格区域可访问名称', await cdp.evaluate("document.querySelectorAll('.prose-table')[0].getAttribute('aria-label')"), '周记录表');
+
+  // 打印下 sticky 必须真的取消：表头首列是 th:first-child，优先级高于 @media print 里的
+  // `.prose__table th`，只写后者的规则会被吃掉（曾出现表头首列仍 sticky）。
+  await cdp.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await sleep(80);
+  check('打印取消表头首列 sticky', await cdp.evaluate("getComputedStyle(document.querySelector('.prose__table thead th:first-child')).position"), 'static');
+  check('打印取消正文首列 sticky', await cdp.evaluate("getComputedStyle(document.querySelector('.prose__table tbody td:first-child')).position"), 'static');
+  check('打印表格仍可见', await cdp.evaluate("getComputedStyle(document.querySelector('.prose__table')).display !== 'none' && document.querySelector('.prose__table tbody td').getBoundingClientRect().width > 0"), true);
+  await cdp.send('Emulation.setEmulatedMedia', { media: '' });
+  await sleep(80);
 
   await cdp.evaluate("location.hash = '#/ch/5/game/03'");
   await cdp.waitFor("!document.querySelector('.game-detail-host')?.hidden", '360：详情页');
@@ -350,12 +424,44 @@ async function runDetailChecks(cdp, app) {
   check('深链详情位置行', await cdp.evaluate("document.querySelector('.game-detail__location').textContent"), '第10章 · 14/14');
   check('深链详情焦点在标题', await cdp.evaluate('document.activeElement.className'), 'game-detail__title');
   check('详情页隐藏工具栏', await cdp.evaluate("document.querySelector('.chapter-bar').hidden"), true);
+
+  await cdp.evaluate("Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.__copied = text; } }, configurable: true })");
+  await cdp.evaluate("document.querySelector('.game-detail__copy').click()");
+  await cdp.waitFor("typeof window.__copied === 'string' && window.__copied.includes('#/ch/10/game/76')", '详情复制链接');
+  check('详情复制链接含当前游戏', await cdp.evaluate("window.__copied.includes('#/ch/10/game/76')"), true);
+  check('详情复制 toast', await cdp.evaluate("document.querySelector('#toast').textContent"), '链接已复制');
+
+  // 详情页同样要能在没有 Clipboard API 时降级（copyText 是两条入口共用的）。
+  await cdp.evaluate(`(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    window.__exec = [];
+    document.execCommand = () => { window.__exec.push(document.activeElement?.value ?? null); return true; };
+    document.querySelector('#toast').textContent = '';
+  })()`);
+  await cdp.evaluate("document.querySelector('.game-detail__copy').click()");
+  await cdp.waitFor("document.querySelector('#toast').textContent.length > 0", '详情降级复制 toast');
+  check('详情降级到 execCommand', await cdp.evaluate("window.__exec.length"), 1);
+  check('详情降级复制当前游戏链接', await cdp.evaluate("String(window.__exec[0]).includes('#/ch/10/game/76')"), true);
+  check('详情降级复制 toast', await cdp.evaluate("document.querySelector('#toast').textContent"), '链接已复制');
+  check('详情降级后不留 textarea', await cdp.evaluate("document.querySelectorAll('textarea').length"), 0);
+
+  await cdp.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await sleep(80);
+  check('打印隐藏详情导航', await cdp.evaluate("getComputedStyle(document.querySelector('.game-detail__pager')).display"), 'none');
+  check('打印隐藏详情复制按钮', await cdp.evaluate("getComputedStyle(document.querySelector('.game-detail__copy')).display"), 'none');
+  await cdp.send('Emulation.setEmulatedMedia', { media: '' });
+
   await cdp.evaluate('history.back()');
   await cdp.waitFor("document.querySelector('.game-detail-host')?.hidden", '后退回列表');
   check('后退回到第 10 章', await cdp.evaluate('location.hash'), '#/ch/10');
 
   await cdp.evaluate("location.hash = '#/ch/5'");
   await cdp.waitFor("document.querySelectorAll('.card').length === 10", '第 5 章卡片');
+  await cdp.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await sleep(80);
+  check('打印隐藏章工具栏', await cdp.evaluate("getComputedStyle(document.querySelector('.chapter-bar')).display"), 'none');
+  check('打印隐藏页脚导航', await cdp.evaluate("getComputedStyle(document.querySelector('.chapter-footer')).display"), 'none');
+  await cdp.send('Emulation.setEmulatedMedia', { media: '' });
   await cdp.evaluate("window.scrollTo({ top: 400, behavior: 'instant' })");
   await sleep(120);
   await cdp.evaluate("document.querySelectorAll('.card')[2].click()");

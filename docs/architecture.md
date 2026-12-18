@@ -1,8 +1,8 @@
-# babyGame v0.4 前端架构方案
+# babyGame v0.5 前端架构方案
 
-> 状态：已实现（v0.4 游戏详情全屏化与目录图文徽标） ｜ 版本：0.4 ｜ 日期：2026-10-20
-> 依据需求：全书 28 个文档连续阅读；一次只加载一个文档；目录、文档、相邻页之间快速跳转；游戏详情全屏化；目录区分图文/纯文字
-> 前序文档：`docs/design.md`（v0.1，已归档）、`docs/adr/0001-doc-model-and-routes.md`、`docs/adr/0002-game-detail-fullscreen.md`
+> 状态：已实现（v0.5 月龄入口、搜索覆盖能力/月龄、打印样式、复制链接；含 v0.4 详情全屏化与目录徽标） ｜ 版本：0.5 ｜ 日期：2026-12-18
+> 依据需求：全书 28 个文档连续阅读；一次只加载一个文档；目录、文档、相邻页之间快速跳转；游戏详情全屏化；目录区分图文/纯文字；按月龄找到游戏；搜索覆盖能力与月龄；打印与复制链接
+> 前序文档：`docs/design.md`（v0.1，已归档）、`docs/adr/0001-doc-model-and-routes.md`、`docs/adr/0002-game-detail-fullscreen.md`、`docs/adr/0008-runtime-js-budget.md`
 
 ---
 
@@ -37,6 +37,10 @@
 | R6 | 游戏详情 | 8 个模块完整；4 张步骤图；返回后回到原卡片位置与滚动位置；详情内可切上/下一个游戏 |
 | R7 | 文字章阅读 | 标题、表格、清单、引用、跨块编号与稿件一致；宽表横向滚动且首列可见 |
 | R8 | 清单勾选 | 附录 B 37 项可勾选；刷新后保留；支持重置本页勾选 |
+| R9 | 月龄入口 | 首屏 8 个月龄 chip（0-3月 … 31-36月，来自 docs 游戏章）；点击直达对应游戏章；搜索输入非空时隐藏 |
+| R10 | 搜索维度 | 游戏按名称 / 能力 / 月龄匹配，同 rank 优先 name > ability > age；命中 meta 标注维度；文档按标题 |
+| R11 | 打印 | 详情页与文字章可打印：隐藏工具栏/页脚/翻页/复制等交互控件，表格展开不裁切，块与行避免跨页撕裂 |
+| R12 | 复制链接 | 文档页工具栏与游戏详情页头部复制当前 URL 并 toast 反馈；HTTP 非安全上下文降级仍可用 |
 
 ### 1.2 已确认的设计决策
 
@@ -139,13 +143,14 @@ babyGame/
 │   │   ├── dom.js                # el() / clear()
 │   │   ├── dialog.js             # bindDialogClose() 大图查看器的关闭纪律
 │   │   ├── toast.js              # 全局提示
+│   │   ├── clipboard.js          # 复制文本（Clipboard API + textarea 降级）
 │   │   ├── store.js              # createStore()
 │   │   ├── router.js             # parseHash / buildHash / createRouter
 │   │   ├── local-store.js        # localStorage 读写适配与静默降级
 │   │   └── idle.js               # requestIdle 兼容封装
 │   ├── domain/
 │   │   ├── route.js              # resolveRoute 文档路由校验
-│   │   ├── catalog.js            # 分组、相邻页、游戏 + 文档搜索
+│   │   ├── catalog.js            # 月龄入口、分组、相邻页、游戏/文档搜索
 │   │   ├── checklist.js          # 清单键、编码解码、越界键过滤
 │   │   ├── zoom.js               # 缩放比例、锚点缩放、平移边界
 │   │   └── format.js             # 计数、文档标签、搜索结果标签
@@ -156,7 +161,7 @@ babyGame/
 │   │   ├── store.js              # 初始 state
 │   │   └── selectors.js          # 纯函数视图模型
 │   ├── ui/
-│   │   ├── toolbar.js            # 目录 / 上一页 / 下一页
+│   │   ├── toolbar.js            # 目录 / 上一页 / 下一页 / 复制本页链接
 │   │   ├── doc-footer.js         # 页脚上一页 / 下一页
 │   │   ├── toc-list.js           # 按 6 个分组列出的文档列表
 │   │   ├── search-box.js
@@ -165,7 +170,7 @@ babyGame/
 │   │   ├── section-nav.js        # 桌面侧栏 + 移动端 details
 │   │   ├── game-card.js          # 整卡单入口，进入详情
 │   │   ├── game-grid.js
-│   │   ├── game-detail.js        # 全屏详情视图：头部/8 模块/游戏间导航
+│   │   ├── game-detail.js        # 全屏详情视图：头部（返回/标题/位置/复制链接）/8 模块/游戏间导航
 │   │   ├── image-lightbox.js     # 大图缩放/平移/切换（仅详情页内打开）
 │   │   ├── intro.js              # 章首导语块渲染
 │   │   └── states.js             # skeleton / empty / error
@@ -188,7 +193,7 @@ babyGame/
 │   ├── extract-games.mjs
 │   ├── check-games.mjs
 │   ├── check-imports.mjs         # §15 分层依赖矩阵的静态扫描
-│   ├── check-docs.mjs            # 文档路径存在、旧符号不残留
+│   ├── check-docs.mjs            # 文档路径存在、旧符号与体积字面量校验
 │   ├── check-prompts.mjs         # 提示词完整性与禁画项校验
 │   ├── prompt-catalog.mjs        # 提示词解析、组合与校验（纯函数）
 │   ├── prompt.mjs                # npm run prompt 的入口
@@ -207,10 +212,13 @@ babyGame/
 ├── .github/workflows/verify.yml  # 同一条门禁
 └── docs/
     ├── architecture.md           # 本文
+    ├── release.md                # 发布手册
+    ├── deploy-lighthouse.md      # Lighthouse 部署实操
+    ├── adr/                      # 架构决策记录（0001…0008）
     └── design.md                 # v0.1，已归档
 ```
 
-估算代码量：运行期约 2,350 行（不含 CSS），构建期约 1,700 行，样式约 1,900 行（含 v0.1 的大图查看器）。
+估算代码量：运行期约 2,550 行（不含 CSS），构建期约 1,700 行，样式约 1,840 行。
 
 `prompts/` 是内容资产而不是运行期模块：网页不读取它，`src/` 也不引用它；它的维护入口是 `prompts/README.md`，校验入口是 `npm run check`。
 
@@ -241,6 +249,9 @@ export function createRouter({ onRoute }) : {
   navigate(route: Route, opts?: { replace?: boolean }): void
 }
 
+// core/clipboard.js
+export function copyText(text: string) : Promise<boolean>
+
 // core/dialog.js：大图查看器的关闭纪律
 export function bindDialogClose(dialog: HTMLDialogElement, onUserClose: () => void) : () => void
 // 返回的是程序化关闭函数，不回触发 onUserClose；用户关闭（Esc、遮罩）走 onUserClose
@@ -256,9 +267,10 @@ export function createCatalogRepository({ baseUrl, fetchImpl } = {}) : CatalogRe
 }
 
 // domain/catalog.js
+export function selectAgeEntries(toc): Array<{ docId, age, no, count }>
 export function groupDocs(toc): Group[]
 export function selectNeighbors(toc, docId): { prev, next }
-export function searchCatalog(toc, query): SearchHit[]
+export function searchCatalog(toc, query): SearchHit[]   // SearchHit.matched: 'name'|'ability'|'age'|'title'
 
 // domain/checklist.js
 export function collectChecklistItems(blocks): ChecklistItem[]
@@ -285,15 +297,17 @@ JSDoc 类型就近写在模块里，配合 `jsconfig.json` 获得编辑器校验
 | 模块 | 关键职责 | 明确不做 |
 |---|---|---|
 | `app.js` | 初始化 store/router；处理路由；调度 toc/doc 加载；挂载页面；设置标题；预取；详情返回的历史语义 | 不实现卡片、详情排版、块排版细节 |
-| `pages/toc-page.js` | 目录布局、搜索框、结果区、分组列表；维护输入焦点 | 不发请求、不改 URL |
+| `pages/toc-page.js` | 目录布局、月龄入口、搜索框、结果区、分组列表；维护输入焦点 | 不发请求、不改 URL |
 | `pages/doc-page.js` | 文档页外壳：工具栏、骨架/错误、页脚、列表 ⇄ 详情双视图、大图生命周期、方向键 | 不渲染正文块 |
 | `pages/games-body.js` | 游戏章页头、导语、卡片网格 | 不计算相邻页（用 selector） |
 | `pages/prose-body.js` | 文字章页头、小节导航、块渲染、清单状态 | 不发请求 |
 | `ui/blocks.js` | 块 → 语义 DOM；表格滚动区域、清单复选框 | 不判断加载状态 |
 | `ui/section-nav.js` | 小节导航按钮与响应式两套容器 | 不改 URL |
 | `ui/game-card.js` | 单卡结构与进入详情回调 | 不判断筛选 |
-| `ui/game-detail.js` | 全屏详情视图：头部、8 模块排版、游戏间导航 | 不加载数据 |
-| `domain/catalog.js` | 搜索匹配与排序、相邻页、分组、计数 | 不读写 DOM |
+| `ui/game-detail.js` | 全屏详情视图：头部（含复制链接）、8 模块排版、游戏间导航 | 不加载数据 |
+| `ui/toolbar.js` | 目录 / 上一页 / 下一页 / 复制本页链接四段按钮 | 不解析路由 |
+| `core/clipboard.js` | 复制文本：Clipboard API 优先，HTTP/失败降级 textarea + execCommand | 不写 toast、不读页面状态 |
+| `domain/catalog.js` | 月龄入口、搜索匹配（名称/能力/月龄 + 文档标题）与排序、相邻页、分组、计数 | 不读写 DOM |
 | `domain/checklist.js` | 清单键、编码解码、越界键过滤 | 不碰 localStorage |
 | `src/data/repository.js` | 请求、缓存、并发去重、DTO 校验、错误归一 | 不感知路由 |
 | `core/local-store.js` | 读写本地字符串、失败静默降级 | 不定义键格式与编码 |
@@ -401,6 +415,7 @@ index.html
 
 ```
 <header class="toc-hero">        标题 + 副标题 + 130个游戏 / 21章 / 28个文档
+<nav class="age-entry">          按月龄找游戏：8 个月龄 chip（0-3月 … 31-36月）
 <section class="search">         搜索框 + 结果区
 <nav class="toc">                6 个分组
   <section class="toc__part">    前置 / 第一篇 … / 附录
@@ -410,11 +425,11 @@ index.html
 **文档页外壳**
 
 ```
-<header class="chapter-bar">     目录 ｜ 上一页 ｜ 下一页（sticky）
+<header class="chapter-bar">     目录 ｜ 上一页 ｜ 下一页 ｜ 复制本页链接（sticky）
 <div class="doc-body">           游戏章正文或文字章正文
 <div class="doc-state">          骨架 / 错误
 <footer class="chapter-footer">  上一页 / 下一页
-<div class="game-detail-host">   全屏游戏详情视图（仅游戏章，hidden 切换）
+<div class="game-detail-host">   全屏游戏详情视图（仅游戏章，hidden 切换；头部含返回/标题/位置/复制链接）
 <dialog class="image-lightbox">  大图（仅详情页内打开）
 ```
 
@@ -534,7 +549,7 @@ export function el(tag, props = {}, children = []) {
 
 理由：
 
-1. 运行期模块约 18 个，HTTP/2 下并发请求成本可忽略。
+1. 运行期模块 35 个，HTTP/2 下并发请求成本可忽略。
 2. 无构建意味着“浏览器看到的就是仓库里的代码”，排查问题不需要 source map。
 3. 无 npm 依赖，供应链与升级成本为零；教学场景下也少一层黑箱。
 
@@ -575,9 +590,9 @@ export function el(tag, props = {}, children = []) {
 | 资源 | 策略 |
 |---|---|
 | HTML | `Cache-Control: no-cache`（托管默认即可） |
-| `data/toc.json`、`data/chapters/*.json`、`data/docs/*.json` | 短缓存（5 分钟）或按 `bookVersion` 加查询参数；数据更新需刷新 |
-| `assets/art/panel_web/**` | 长缓存（1 年）；文件名含编号，内容变更时同步换版本目录 |
-| JS/CSS | 短缓存；不做 hash 文件名 |
+| `data/toc.json`、`data/chapters/*.json`、`data/docs/*.json` | 短缓存 `max-age=300`（5 分钟）；数据更新需刷新 |
+| `assets/art/panel_web/**` | 过渡短缓存 `max-age=300`（与数据一致）；重画按游戏编号同名覆盖，长缓存会遮住新图；版本目录或内容 hash 方案完成后再恢复长缓存 |
+| JS/CSS | 短缓存 `max-age=300`；不做 hash 文件名 |
 
 ### 8.4 部署
 
@@ -768,7 +783,7 @@ CORS：静态 JSON 无跨域；未来 API 与前端同域部署（CloudBase 同�
   → store.route = toc
   → toc.status = loading → 渲染目录骨架
   → repository.getToc()  (GET data/toc.json)
-  → toc.status = ready → selectTocView → renderTocPage
+  → toc.status = ready → selectTocView → renderTocPage（hero + 8 个月龄入口 + 搜索 + 6 组目录）
   → document.title = '0-3岁亲子游戏图鉴 · 130个游戏'
 ```
 
@@ -777,9 +792,11 @@ CORS：静态 JSON 无跨域；未来 API 与前端同域部署（CloudBase 同�
 ```
 输入 → toc-page.onSearch(q)
   → app: store.setState({ query: q })
-  → searchCatalog(toc, q)   // 游戏名 + 文档标题，忽略大小写与首尾空格
+  → searchCatalog(toc, q)   // 文档标题/短标题 + 游戏名称/能力/月龄；忽略大小写与首尾空格
   → 排序：完全匹配 → 前缀 → 包含；同分按全书顺序；同文档内游戏在文档之前
-  → tocPage.update(state)   // 内部只替换结果区，输入框不重建
+  → 游戏取最低 rank，同 rank 优先 name > ability > age；meta 标注「能力：」「月龄：」
+  → 游戏命中 rank 0 排在文档前；「7-9月」命中 12 个按龄游戏（章节标题为「7-9个月」，搜索该词才命中第7章）
+  → tocPage.update(state)   // 只替换结果区与显隐月龄入口，输入框不重建
   → 点击结果 → navigate({ name:'doc', docId, gameId? })
 ```
 
@@ -861,7 +878,7 @@ toc 失败 → 目录页错误块 + 重试；不渲染空目录
 
 | 指标 | 预算 |
 |---|---|
-| `toc.json` / 单文档 JSON / 运行期 JS（未压缩） | 阈值定义在 `tools/budgets.mjs`。`npm run check` 与 `npm test` 直接读它，本节不重抄数字 |
+| `toc.json` / 单文档 JSON / 运行期 JS（raw 与 gzip 双阈值） | 阈值与计算口径定义在 `tools/budgets.mjs`。`npm run check` 与 `npm test` 直接读它，本节不重抄数字 |
 | 首屏请求数 | 1 HTML + 3 CSS + 1 JS 入口（模块并行）+ 1 toc.json |
 | 首屏可交互 | 本地 < 1s；4G < 2.5s |
 | 切页（缓存命中） | < 50ms |
@@ -880,9 +897,9 @@ toc 失败 → 目录页错误块 + 重试；不渲染空目录
 | 检查 | 方式 |
 |---|---|
 | 分层依赖 | `node tools/check-imports.mjs`：按 §15 矩阵扫描全部模块，禁止越界依赖、深层 `../` 与非相对导入 |
-| 文档漂移 | `node tools/check-docs.mjs`：文档里的仓库路径必须存在，已移除的旧符号不得残留 |
+| 文档漂移 | `node tools/check-docs.mjs`：文档（含 `docs/adr/*.md` 与 `docs/deploy-lighthouse.md`）里的仓库路径必须存在，已移除的旧符号不得残留，`docs/release.md` 不得写死体积字面量 |
 | 内容基线 | `npm run baseline`：实现前输出表数、清单数、伪标题数、跨块编号，与 spec 的验收数字对照 |
-| 端到端冒烟 | `npm run smoke`：headless Chrome 检查目录（含徽标）、搜索、清单（含键盘）、翻页、深链详情、详情导航与滚动恢复、大图、360/768/1440、表格、断网重试、图片 404、首屏/预取请求与子目录部署 |
+| 端到端冒烟 | `npm run smoke`：headless Chrome 检查目录（含徽标与月龄入口）、搜索（含能力/月龄维度）、清单（含键盘）、翻页、深链详情、详情导航与滚动恢复、大图、复制链接、打印媒体模拟、360/768/1440、表格、断网重试、图片 404、首屏/预取请求与子目录部署 |
 | 性能 | `npm run smoke -- --perf`（本地）或 `--perf --slow`（4G 模拟）：FCP、目录可交互、缓存命中切页、CLS |
 | 数据完整性 | `node tools/check-games.mjs`：28 个文档、130 条游戏、块结构、分组覆盖、资源存在、孤儿文件、体积预算 |
 | 提示词目录 | `node tools/check-prompts.mjs`：520 条与图片双向一致、字典引用、禁画项、月龄对齐、reviewed/draft 统计 |
@@ -893,13 +910,17 @@ toc 失败 → 目录页错误块 + 重试；不渲染空目录
 | 清单 | 编码解码、越界键过滤、键格式、切换 |
 | zoom | 比例边界、指针锚点缩放、连续缩放、平移范围限制、1 倍判定容差 |
 | repository | 假 fetch：成功、404、坏 JSON、并发去重、失败不缓存、预取 |
-| 发布预算 | `tests/release.test.mjs`：目录与单文档体积、相对路径、`innerHTML` |
-| 编码规范 | `tests/standards.test.mjs`：十六进制颜色只在 `tokens.css`、每个 `<img>` 声明 `decoding` |
+| 发布预算 | `tests/release.test.mjs`：目录与单文档体积、运行期 JS raw 与 gzip、相对路径、`innerHTML` |
+| 编码规范 | `tests/standards.test.mjs`：十六进制颜色只在 `tokens.css`、每个 `<img>` 声明 `decoding`、`@media print` 隐藏 `.chapter-bar` / `.chapter-footer` / `.game-detail__pager` |
 
 ### 13.2 手动验收
 
-`npm run smoke` 已自动覆盖目录（含徽标）、搜索、清单（含键盘）、翻页、深链详情、详情导航与滚动恢复、大图、360/768/1440、表格、断网重试、图片 404、首屏/预取请求与子目录部署；以下条目保留为发布前复核。
+`npm run smoke` 已自动覆盖目录（含徽标、月龄入口）、搜索（含能力/月龄维度）、清单（含键盘）、翻页、深链详情、详情导航与滚动恢复、大图、复制链接、打印媒体模拟、360/768/1440、表格、断网重试、图片 404、首屏/预取请求与子目录部署；以下条目保留为发布前复核。
 
+- [ ] 首屏 8 个月龄 chip；点击「7-9月」直达第 7 章；搜索输入非空时月龄入口隐藏
+- [ ] 搜索「精细动作」20 条且 meta 含「能力：」；搜索「7-9月」12 条（仅按龄游戏，meta 以「月龄：」开头）；搜索「7-9个月」命中第 7 章
+- [ ] 文档工具栏「复制本页链接」与详情页头部「复制链接」复制当前 URL 并 toast 提示
+- [ ] 浏览器打印预览：导航/复制/翻页隐藏，图片与表格完整，无块跨页撕裂
 - [ ] 目录 → 文档 → 目录，两次点击内完成
 - [ ] 第 4 章“下一页”进入第 5 章；第 12 章进入第 13 章；第 18 章进入第 19 章；第 21 章进入附录 A
 - [ ] 前置“上一页”禁用；附录 F“下一页”禁用
@@ -931,7 +952,10 @@ toc 失败 → 目录页错误块 + 重试；不渲染空目录
 | Repository 接口 | 页面直接 fetch | 后端可替换；可注入假 fetch 测试 | 多一层约 30 行 | 接口形态稳定后可简化 |
 | 空闲预取相邻页 | 严格按需 | 翻页接近即时 | 每次多看 1-2 个请求 | 流量敏感场景可关闭 |
 | 清单存本地 | 账号同步、后端存储 | 无后端；隐私成本最低；实现最小 | 换设备不同步 | 需要账号体系 |
-| 不打包 | Vite/Rollup | 26 个模块、HTTP/2 足够；零构建 | 无压缩与 HMR | 引入依赖或 TS |
+| 不打包 | Vite/Rollup | 35 个模块、HTTP/2 足够；零构建 | 无压缩与 HMR | 引入依赖或 TS |
+| 月龄入口放目录首屏 | 搜索框内月龄筛选、独立月龄页 | 8 个入口一眼可见、一键直达对应游戏章；不加请求不改 URL | 首屏多一行导航高度 | 游戏章不再按月龄组织 |
+| 打印用纯 CSS 媒体查询 | 打印专用页面、PDF 导出 | 0 JS、与当前 DOM 同步、无额外路由 | 精细分页受浏览器限制 | 需要精确版式或服务端 PDF |
+| 复制链接走 Clipboard API + 降级 | 仅 Clipboard API、第三方库 | HTTPS 下原生复制；HTTP 非安全上下文仍可用 textarea 降级 | 降级路径依赖已废弃的 `execCommand` | 浏览器移除 `execCommand` 或全站迁 HTTPS 后删降级 |
 
 ---
 
@@ -984,11 +1008,12 @@ toc 失败 → 目录页错误块 + 重试；不渲染空目录
 
 ## 18. 当前状态与后续
 
-v0.4 已完成：游戏详情从弹层改为全屏双视图（详见 ADR-0002）、卡片整卡单入口、大图仅详情页内打开、目录图文/纯文字徽标、详情内游戏间导航与滚动/焦点恢复。v0.2/v0.3 的全书文档、文字章、清单、搜索与相邻页能力保持不变。
+v0.5 已完成：目录首屏 8 个月龄入口、搜索覆盖名称/能力/月龄（meta 标注命中维度）、打印样式（纯 CSS，0 JS）、文档工具栏与详情页复制链接（Clipboard API + HTTP 降级）。v0.4 的详情全屏双视图、整卡单入口、目录图文/纯文字徽标与详情内导航保持不变；v0.2/v0.3 的全书文档、文字章、清单、搜索与相邻页能力保持不变。
 
-后续候选（不在 v0.2 范围）：
+后续候选（不在 v0.5 范围）：
 
-1. 记录页（附录 F）打印样式与“复制链接”。
-2. 搜索建议与最近浏览。
-3. 图片懒加载占位图与渐进式加载。
-4. 若文档数超过 100 或需要账号同步，再评估分页、后端与鉴权。
+1. 收藏 / 最近浏览与账号同步。
+2. 图片懒加载占位图与渐进式加载。
+3. 版本目录或内容 hash（`artVersion`），恢复插画长缓存。
+4. PWA 与 HTTPS 部署；材料检索等更细的筛选。
+5. 若文档数超过 100 或需要账号同步，再评估分页、后端与鉴权。

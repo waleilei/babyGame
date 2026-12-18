@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BUDGET, MAX_GAMES_PER_CHAPTER, kb } from './budgets.mjs';
+import { BUDGET, MAX_GAMES_PER_CHAPTER, gzipBytes, kb } from './budgets.mjs';
 import { validateDataset } from './extract-games.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -103,6 +103,11 @@ function main() {
   const runtimeJs = runtimeFiles.reduce((sum, file) => sum + statSync(file).size, 0);
   if (runtimeJs > BUDGET.runtimeJs) fail(`运行期 JS 超过预算：${kb(runtimeJs)} > ${kb(BUDGET.runtimeJs)}`);
 
+  const runtimeJsGzip = gzipBytes(runtimeFiles);
+  if (runtimeJsGzip > BUDGET.runtimeJsGzip) {
+    fail(`运行期 JS gzip 超过预算：${kb(runtimeJsGzip)} > ${kb(BUDGET.runtimeJsGzip)}`);
+  }
+
   if (errors.length > 0) {
     for (const error of errors) console.error(`✗ ${error}`);
     console.error(`\n${errors.length} 个错误，发布门禁未通过`);
@@ -123,11 +128,21 @@ function main() {
   console.log(`✓ 正文  ${proseDocs.length} 个文字章 / ${blockCount} 块 / ${tableCount} 张表 / ${checklistItems} 项清单`);
   console.log('✓ 结构  分组覆盖、表格列宽、有序列表 start、清单项、小节与标题一致');
   const tocSize = statSync(TOC_PATH).size;
-  const remaining = BUDGET.runtimeJs - runtimeJs;
   const pair = (value, limit) => `${(value / 1024).toFixed(1)} / ${(limit / 1024).toFixed(1)} KB`;
-  console.log(`✓ 体积  toc ${pair(tocSize, BUDGET.toc)} · 单文档 ${pair(maxDocSize, BUDGET.doc)} · 运行期 JS ${pair(runtimeJs, BUDGET.runtimeJs)}（余量 ${kb(remaining)}）`);
-  if (remaining < BUDGET.runtimeJs * 0.02) {
-    console.warn(`! 运行期 JS 余量不足 2%：${kb(remaining)}，加功能前先看预算`);
+  console.log(`✓ 体积  toc ${pair(tocSize, BUDGET.toc)} · 单文档 ${pair(maxDocSize, BUDGET.doc)}`);
+  console.log(
+    `✓ 体积  运行期 JS raw ${pair(runtimeJs, BUDGET.runtimeJs)} · gzip ${pair(runtimeJsGzip, BUDGET.runtimeJsGzip)}`
+      + `（raw 余量 ${kb(BUDGET.runtimeJs - runtimeJs)} / gzip 余量 ${kb(BUDGET.runtimeJsGzip - runtimeJsGzip)}）`,
+  );
+  if (runtimeJs > BUDGET.runtimeJs * 0.9) {
+    console.warn(
+      `! 运行期 JS raw 预算用量超过 90%：${kb(runtimeJs)} / ${kb(BUDGET.runtimeJs)}，加功能前先看 tools/budgets.mjs`,
+    );
+  }
+  if (runtimeJsGzip > BUDGET.runtimeJsGzip * 0.8) {
+    console.warn(
+      `! 运行期 JS gzip 预算用量超过 80%：${kb(runtimeJsGzip)} / ${kb(BUDGET.runtimeJsGzip)}，加功能前先看 tools/budgets.mjs`,
+    );
   }
   console.log('✓ 索引  与文档内游戏逐条一致');
   console.log('✓ 清理  data/chapters 与 data/docs 无孤儿文件');
